@@ -339,7 +339,8 @@
     "full": "Full",
     "ctaTitle2": "Having difficulties?",
     "ctaDescription2": "Access our help center for support.",
-    "ctaButton2": "Contact Us"
+    "ctaButton2": "Contact Us",
+    "year": "Year"
   },
   "BenefitDetailPage": {
     "benefitNotFound": "Benefit Not Found",

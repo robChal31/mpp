@@ -149,12 +149,24 @@ export interface BenefitQuota {
   year3: QuotaYear;
 }
 
+export interface YearlyQuota {
+  year: number
+  total: number
+  used: number
+  available: number
+  is_active: boolean
+  is_passed: boolean
+  is_future: boolean
+}
+
 export interface ActiveQuota {
-  year: number;
-  total: number;
-  used: number;
-  available: number;
-  is_expired: boolean;
+  year: number | null
+  current_year: number | null
+  total: number
+  used: number
+  available: number
+  is_expired: boolean
+  yearly: YearlyQuota[]
 }
 
 export interface BenefitDetailI {

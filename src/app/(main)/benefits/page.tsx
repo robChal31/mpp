@@ -22,7 +22,7 @@ import {
 } from 'lucide-react'
 import { useTranslations } from 'next-intl'
 import Link from 'next/link'
-import { useEffect, useMemo, useState } from 'react'
+import { Fragment, useEffect, useMemo, useState } from 'react'
 import { toast } from 'sonner'
 
 const isExpired = (expiredAt: string) => {
@@ -59,6 +59,7 @@ export default function BenefitsPage() {
   const [selectedPrograms, setSelectedPrograms] = useState<string[]>([])
   const [searchQuery, setSearchQuery] = useState<string>('')
   const [isDropdownOpen, setIsDropdownOpen] = useState(false)
+  const [selectedQuotaYear, setSelectedQuotaYear] = useState<Record<string, number>>({})
 
   useEffect(() => {
     const loadBenefits = async () => {
@@ -72,7 +73,7 @@ export default function BenefitsPage() {
           setBenefitGroups([])
         } else {
           const groupsMap = new Map<string, BenefitGroupByPK>()
-          
+          console.log('data: ', data)
           data.data.benefits.forEach((pkg: BenefitGroupV2) => {
             const pk = pkg.related_pks[0]
             const pkId = pk.id
@@ -572,7 +573,15 @@ export default function BenefitsPage() {
           <div id="benefits-list" className="space-y-3 sm:space-y-4">
             {filteredGroups.map((group) => {
               const isGroupExpanded = expandedGroups[group.pk.id] || false
-              
+              const yearlyRef = group.benefits.find((b) => b.active_quota?.yearly?.length)?.active_quota
+              const yearly = yearlyRef?.yearly ?? []
+              const defaultYear =
+                yearlyRef?.year ??
+                yearlyRef?.current_year ??
+                yearly[yearly.length - 1]?.year ??
+                1
+              const selectedYear = selectedQuotaYear[group.pk.id] ?? defaultYear
+
               return (
                 <div key={group.pk.id} className="border border-border rounded-lg overflow-hidden bg-white shadow-md">
                   {/* PK Header */}
@@ -594,6 +603,7 @@ export default function BenefitsPage() {
                     </button>
                     
                     <div className="flex-1 min-w-0">
+                      
                       <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap">
                         <span className="font-semibold text-foreground text-xs sm:text-sm">
                           {group.pk.program}
@@ -614,6 +624,45 @@ export default function BenefitsPage() {
                         <span>{group.benefits.length} {t('benefits')}</span>
                       </div>
                     </div>
+                    {yearly.length > 0 && (
+                      <div
+                        className="flex items-center gap-1.5 shrink-0"
+                        onClick={(e) => e.stopPropagation()} // biar tidak ikut collapse/expand group
+                      >
+                        <span className="hidden sm:inline text-xs text-muted-foreground">
+                          {t('year')}
+                        </span>
+                        <div className="inline-flex items-center rounded-lg border border-border bg-muted/40 p-0.5">
+                          {yearly.map((y) => {
+                            const isSelected = y.year === selectedYear
+                            return (
+                              <button
+                                key={y.year}
+                                type="button"
+                                title={`${t('year')} ${y.year}${y.is_active ? ` · ${t('active')}` : ''}`}
+                                onClick={() =>
+                                  setSelectedQuotaYear((prev) => ({ ...prev, [group.pk.id]: y.year }))
+                                }
+                                className={`relative px-2 py-0.5 text-[10px] sm:text-xs rounded-md transition-colors cursor-pointer ${
+                                  isSelected
+                                    ? 'bg-primary text-white font-semibold shadow-sm'
+                                    : 'text-muted-foreground hover:text-foreground'
+                                }`}
+                              >
+                                {y.year}
+                                {y.is_active && (
+                                  <span
+                                    className={`absolute top-0.5 right-0.5 w-1 h-1 rounded-full ${
+                                      isSelected ? 'bg-white' : 'bg-primary'
+                                    }`}
+                                  />
+                                )}
+                              </button>
+                            )
+                          })}
+                        </div>
+                      </div>
+                    )}
                   </div>
 
                   {/* Benefits Rows - Table */}
@@ -631,10 +680,24 @@ export default function BenefitsPage() {
                         </thead>
                         <tbody className="divide-y divide-border">
                           
-                          {group.benefits.sort((a, b) => b.countable - a.countable).map((benefit) => {
+                          {group.benefits
+                            .sort((a, b) => b.countable - a.countable)
+                            .filter((benefit) => {
+                              // benefit non-countable tidak punya quota → biarkan tetap tampil
+                              if (benefit.countable != 1) return true
 
-                            const detailUrl = `/benefits/${encodeId(Number(benefit.id_benefit_list))}`
-                            
+                              const quota =
+                                benefit.active_quota?.yearly?.find((y) => y.year === selectedYear) ??
+                                benefit.active_quota
+
+                              return (quota?.total ?? 0) > 0
+                            })
+                            .map((benefit) => {
+                              const detailUrl = `/benefits/${encodeId(Number(benefit.id_benefit_list))}`
+                              const quota =
+                                benefit.active_quota?.yearly?.find((y) => y.year === selectedYear) ??
+                                benefit.active_quota
+
                             return (
                               <tr key={benefit.id_benefit_list} className="hover:bg-muted/10 transition-colors">
                                 <td className="px-2 sm:px-4 py-1.5 sm:py-3">
@@ -648,33 +711,33 @@ export default function BenefitsPage() {
                                   <>
                                     <td className="px-2 sm:px-4 py-1.5 sm:py-3 md:table-cell text-center">
                                       <span className="text-[10px] sm:text-xs text-muted-foreground">
-                                        {benefit.active_quota?.total || 0} {benefit.satuan}
+                                        {quota?.total || 0} {benefit.satuan}
                                       </span>
                                     </td>
                                     <td className="px-2 sm:px-4 py-1.5 sm:py-3 md:table-cell text-center">
                                       <span className="text-[10px] sm:text-xs text-muted-foreground">
-                                        {benefit.active_quota?.used || 0}
+                                        {quota?.used || 0}
                                       </span>
                                     </td>
                                     <td className="px-2 sm:px-4 py-1.5 sm:py-3 md:table-cell text-center">
                                       <span className="text-[10px] sm:text-xs text-muted-foreground">
-                                        {benefit.active_quota?.available || 0}
+                                        {quota?.available || 0}
                                       </span>
                                     </td>
                                   </>
                                 ) : (
                                   <td colSpan={3} className="px-2 sm:px-4 py-1.5 sm:py-3 md:table-cell text-start">
                                     <span className={`text-[10px] sm:text-xs ${benefit.active_quota.is_expired ? 'text-red-600' : 'text-green-600'}`}>
-                                        {benefit.active_quota.is_expired ? t('expired') : t('active')}
-                                      </span>
+                                      {benefit.active_quota.is_expired ? t('expired') : t('active')}
+                                    </span>
                                   </td>
                                 )}
-                                
+
                                 <td className="px-2 sm:px-4 py-1.5 sm:py-3 text-right">
                                   <Link href={detailUrl}>
-                                    <Button 
-                                      variant="ghost" 
-                                      size="sm" 
+                                    <Button
+                                      variant="ghost"
+                                      size="sm"
                                       className="h-6 sm:h-7 md:text-[11px] text-[10px] text-primary hover:text-primary-dark hover:bg-primary/10"
                                     >
                                       <span className="md:hidden inline">{t('view')}</span>

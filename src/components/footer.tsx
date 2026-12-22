@@ -58,20 +58,20 @@ const Footer = () => {
                 </div>
 
                 <div className="flex flex-wrap items-center justify-center gap-4 text-xs">
-                    <Link href="/help-venter" className="text-white hover:text-primary transition-colors">
+                    <Link href="/help-center" className="text-white hover:text-white/70 transition-colors">
                         {t('helpCenter')}
                     </Link>
                     <a 
                         href="mailto:support@mentarigroups.com" 
-                        className="group/contact md:flex hidden items-center gap-1 text-white hover:text-primary transition-colors cursor-pointer group justify-center"
+                        className="group/contact md:flex hidden items-center gap-1 text-white hover:text-white/70 transition-colors cursor-pointer group justify-center"
                     >
-                        <Mail size={12} className="text-white group-hover/contact:text-primary group-hover/contact:-translate-y-1 transition-transform" />
+                        <Mail size={12} className="text-white group-hover/contact:text-white/70 group-hover/contact:-translate-y-1 transition-transform" />
                         {t('contactUs')}
                     </a>
                     
                     <button 
                         onClick={scrollToTop}
-                        className="flex items-center gap-1 text-white hover:text-primary transition-colors cursor-pointer group"
+                        className="flex items-center gap-1 text-white hover:text-white/70 transition-colors cursor-pointer group"
                     >
                         <span>{t('backToTop')}</span>
                         <ArrowUp size={12} className="group-hover:-translate-y-1 transition-transform" />
