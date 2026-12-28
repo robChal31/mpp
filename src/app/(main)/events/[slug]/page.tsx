@@ -5,7 +5,7 @@ import { getEventBySlug } from '@/server/services/hy/event.service';
 import { getBenefitByEventGroup } from '@/server/services/mpartner/benefit.service';
 import Link from 'next/link';
 import { Button } from '@/components/ui/button';
-import { ArrowLeft, CalendarX, Home, Sparkles } from 'lucide-react';
+import { ArrowLeft, CalendarX, Home } from 'lucide-react';
 import { getTranslations } from 'next-intl/server';
 
 interface EventDetailPageProps {
