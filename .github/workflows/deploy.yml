@@ -7,7 +7,8 @@ on:
 
 concurrency:
   group: deploy-main
-  cancel-in-progress: true
+  # jangan batalkan deploy yang sedang upload, nanti file di server setengah jadi
+  cancel-in-progress: false
 
 jobs:
   build-deploy:
@@ -23,6 +24,20 @@ jobs:
         with:
           node-version: 22
           cache: npm
+
+      - name: Setup SSH key
+        run: |
+          install -m 700 -d ~/.ssh
+          echo "${{ secrets.SSH_PRIVATE_KEY }}" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          ssh-keyscan -p ${{ secrets.SSH_PORT || 22 }} -H ${{ secrets.SSH_HOST }} >> ~/.ssh/known_hosts
+
+      - name: Cek kecocokan server
+        run: |
+          REMOTE=$(ssh -i ~/.ssh/deploy_key -p ${{ secrets.SSH_PORT || 22 }} ${{ secrets.SSH_USER }}@${{ secrets.SSH_HOST }} 'echo "$(uname -m) $(node -p "process.versions.node.split(\".\")[0]")"')
+          LOCAL="$(uname -m) $(node -p 'process.versions.node.split(".")[0]')"
+          echo "runner: $LOCAL | server: $REMOTE"
+          test "$LOCAL" = "$REMOTE"
 
       - name: Install dependencies
         run: npm ci
@@ -42,10 +57,24 @@ jobs:
         env:
           NEXT_TELEMETRY_DISABLED: '1'
 
+      - name: Prune dev dependencies
+        run: npm prune --omit=dev --ignore-scripts
+
+      - name: Deploy node_modules
+        uses: burnett01/rsync-deployments@7.0.1
+        with:
+          switches: -azr --delete
+          path: node_modules/
+          remote_path: /home/ubuntu/mpp/node_modules/
+          remote_host: ${{ secrets.SSH_HOST }}
+          remote_user: ${{ secrets.SSH_USER }}
+          remote_port: ${{ secrets.SSH_PORT || 22 }}
+          remote_key: ${{ secrets.SSH_PRIVATE_KEY }}
+
       - name: Deploy .next to EC2
         uses: burnett01/rsync-deployments@7.0.1
         with:
-          switches: -avzr --delete
+          switches: -azr --delete --delete-excluded --exclude=/cache
           path: .next/
           remote_path: /home/ubuntu/mpp/.next/
           remote_host: ${{ secrets.SSH_HOST }}
@@ -56,7 +85,7 @@ jobs:
       - name: Deploy generated Prisma client + engine
         uses: burnett01/rsync-deployments@7.0.1
         with:
-          switches: -avzr --delete
+          switches: -azr --delete
           path: src/generated/
           remote_path: /home/ubuntu/mpp/src/generated/
           remote_host: ${{ secrets.SSH_HOST }}
@@ -67,7 +96,7 @@ jobs:
       - name: Deploy package files
         uses: burnett01/rsync-deployments@7.0.1
         with:
-          switches: -avzr
+          switches: -azr
           path: package.json package-lock.json
           remote_path: /home/ubuntu/mpp/
           remote_host: ${{ secrets.SSH_HOST }}
@@ -75,64 +104,11 @@ jobs:
           remote_port: ${{ secrets.SSH_PORT || 22 }}
           remote_key: ${{ secrets.SSH_PRIVATE_KEY }}
 
-      - name: Setup SSH key
-        run: |
-          install -m 700 -d ~/.ssh
-          echo "${{ secrets.SSH_PRIVATE_KEY }}" > ~/.ssh/deploy_key
-          chmod 600 ~/.ssh/deploy_key
-          ssh-keyscan -p ${{ secrets.SSH_PORT || 22 }} -H ${{ secrets.SSH_HOST }} >> ~/.ssh/known_hosts
-
-      - name: Install prod deps & restart service
+      - name: Restart service
         run: |
           ssh -i ~/.ssh/deploy_key -p ${{ secrets.SSH_PORT || 22 }} ${{ secrets.SSH_USER }}@${{ secrets.SSH_HOST }} 'bash -s' <<'EOF'
           set -euo pipefail
           cd /home/ubuntu/mpp
-
-          echo "== Cek disk =="
-          df -h /
-
-          # Paksa IPv4 supaya tidak kena ECONNRESET karena IPv6 tidak ada di VPC
-          export NODE_OPTIONS="--dns-result-order=ipv4first"
-
-          LOCK_HASH=$(sha256sum package-lock.json | awk '{print $1}')
-          LAST_HASH=""
-          if [ -f .deploy-lock.sha256 ]; then
-            LAST_HASH=$(cat .deploy-lock.sha256)
-          fi
-
-          if [ "$LOCK_HASH" = "$LAST_HASH" ] && [ -d node_modules ]; then
-            echo "== package-lock.json tidak berubah, skip npm ci =="
-          else
-            echo "== package-lock.json berubah / node_modules belum ada, install prod deps =="
-            rm -rf node_modules.bak
-            if [ -d node_modules ]; then
-              mv node_modules node_modules.bak
-            fi
-
-            attempt=1
-            until npm ci --omit=dev --ignore-scripts \
-              --no-audit --no-fund \
-              --fetch-retries=5 \
-              --fetch-retry-mintimeout=20000 \
-              --fetch-retry-maxtimeout=120000 \
-              --fetch-timeout=300000 \
-              --maxsockets=5; do
-              if [ "$attempt" -ge 3 ]; then
-                echo "== npm ci gagal setelah $attempt percobaan =="
-                if [ -d node_modules.bak ] && [ ! -d node_modules ]; then
-                  mv node_modules.bak node_modules
-                  echo "== node_modules lama dikembalikan =="
-                fi
-                exit 1
-              fi
-              echo "== npm ci gagal (percobaan $attempt), retry 15 detik =="
-              attempt=$((attempt + 1))
-              sleep 15
-            done
-
-            rm -rf node_modules.bak
-            echo "$LOCK_HASH" > .deploy-lock.sha256
-          fi
 
           echo "== Restart service =="
           sudo -n systemctl restart mpp.service
@@ -147,5 +123,10 @@ jobs:
             exit 1
           fi
 
+          # bersihkan sisa deploy lama
+          rm -rf node_modules.bak .deploy-lock.sha256
+
+          echo "== Disk =="
+          df -h /
           echo "== DEPLOY OK =="
           EOF
