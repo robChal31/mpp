@@ -59,15 +59,19 @@ export async function POST(request: NextRequest) {
       email,
       usedQty
     })
+    console.log('result:', result)
+    if (result instanceof Error || result?.status === 'error') {
+      const message =
+        result instanceof Error
+          ? result.message
+          : result.message || 'Failed to move benefit'
 
-    if (result && result.status === 'error') {
       return NextResponse.json(
-        { status: 'error', message: result.message || 'Failed to move benefit' },
+        { status: 'error', message },
         { status: 500 }
       )
     }
 
-    // Return success response
     return NextResponse.json({
       status: 'success',
       message: 'Benefit moved successfully',

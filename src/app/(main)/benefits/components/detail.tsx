@@ -34,6 +34,7 @@ import { useTranslations } from 'next-intl'
 import Link from 'next/link'
 import { useEffect, useMemo, useState } from 'react'
 import { toast } from 'sonner'
+import { HistoryList, HistoryEvent, getHistoryEvent, getParticipants } from '@/components/benefit/history-list'
 
 interface BenefitDetailProps {
   data: {
@@ -59,8 +60,7 @@ export default function BenefitDetail({ data }: BenefitDetailProps) {
   const [loadingEvents, setLoadingEvents] = useState(false)
   const [usageHistoryWithEvents, setUsageHistoryWithEvents] = useState<UsageHistory[]>([])
   const [loadingHistoryEvents, setLoadingHistoryEvents] = useState(false)
-  const [expandedItems, setExpandedItems] = useState<Record<string, boolean>>({})
-  const [selectedEvent, setSelectedEvent] = useState<EventByRedeemCodeI | null>(null)
+  const [selectedEvent, setSelectedEvent] = useState<HistoryEvent | null>(null)
   
   const expired = benefit.active_quota.is_expired
   const totalQuota = benefit.active_quota?.available || 0;
@@ -80,22 +80,17 @@ export default function BenefitDetail({ data }: BenefitDetailProps) {
   const [isReclaiming, setIsReclaiming] = useState(false)
   const [reclaimQty, setReclaimQty] = useState<number>(1)
 
-  const toggleExpand = (id: string) => {
-    setExpandedItems(prev => ({ ...prev, [id]: !prev[id] }))
-  }
-
   const handleOpenReclaimModal = (history: UsageHistory, remainingUnused: number) => {
+    const event = getHistoryEvent(history)
     setReclaimModal({
       isOpen: true,
       historyId: history.id,
-      oldEventId: Array.isArray(history.event) ? history.event?.[0]?.id_event : '',
-      remainingUnused: remainingUnused,
-      usedQty: Array.isArray(history.event) ? (history.event?.[0]?.qty || 0) : 0,
+      oldEventId: event?.event_detail?.id_event ?? '',
+      remainingUnused,
+      usedQty: getParticipants(history).length,
       maxMovable: remainingUnused
     })
-
-    const eventData = Array.isArray(history.event) && history.event.length > 0 ? history.event[0] : null;
-    setSelectedEvent(eventData || null)
+    setSelectedEvent(event)
     setSelectedNewEventId('')
     setReclaimQty(Math.min(1, remainingUnused))
   }
@@ -127,7 +122,6 @@ export default function BenefitDetail({ data }: BenefitDetailProps) {
       })
 
       const data = await response.json()
-
       if (data.status === 'success') {
         toast.success(t('moveSuccess'))
         setReclaimModal({ ...reclaimModal, isOpen: false })
@@ -150,7 +144,6 @@ export default function BenefitDetail({ data }: BenefitDetailProps) {
     const loadRelatedEvents = async () => {
       setLoadingEvents(true)
       try {
-        console.log('benefit:', benefit)
         const group = benefit.subbenefit_group
         const subject = benefit.subjects ? benefit.subjects : benefit.subject_benefit
         const event_group_code = benefit.event_group_code ?? ''
@@ -181,14 +174,15 @@ export default function BenefitDetail({ data }: BenefitDetailProps) {
   }, [usages])
 
   const loadHistoryEvents = async () => {
-    if (!usages || usages.length === 0) return
     
     setLoadingHistoryEvents(true)
     try {
       const enrichedHistory = await Promise.all(
         usages.map(async (history) => {
+          console.log('historyys:', history)
           if (history.redeem_code) {
             const eventDetail = await getEventDetailByRedeemCode(history.redeem_code)
+            console.log('eventDetail:', eventDetail)
             return { ...history, event: eventDetail || undefined }
           }
           return { ...history, event: undefined }
@@ -450,105 +444,13 @@ export default function BenefitDetail({ data }: BenefitDetailProps) {
               {/* Tab: Usage History - Full dengan Reclaim */}
               <TabsContent value="history" className="mt-4">
                 <Card className="p-5">
-                  {loadingHistoryEvents ? (
-                    <div className="flex justify-center py-8">
-                      <Loader2 className="h-6 w-6 animate-spin text-primary" />
-                    </div>
-                  ) : usageHistoryWithEvents.length > 0 ? (
-                    <div id="benefit-detail-history-list" className="space-y-3 max-h-100 overflow-y-auto pr-2 scrollbar-thin scrollbar-thumb-primary/30 scrollbar-track-gray-100 hover:scrollbar-thumb-primary/50">
-                      {usageHistoryWithEvents.map((history: UsageHistory) => {
-                        const qtyUsed = history.qty1 != 0 ? history.qty1 : history.qty2 != 0 ? history.qty2 : history.qty3
-                        const participants = Array.isArray(history.event) ? history.event : [] 
-                        const hasParticipants = Array.isArray(participants) && participants.length > 0
-                        const isItemExpanded = expandedItems[history.id] || false
-                        
-                        const remainingUnused = qtyUsed - participants.length
-                        const canReclaim = remainingUnused > 0 && !expired;
-                        return (
-                          <div className="rounded-lg border border-border" key={history.id}>
-                            <div className="w-full flex items-center justify-between p-3 text-left max-[640px]:flex-col max-[640px]:items-start max-[640px]:gap-2">
-                              <div className="flex items-center gap-3 flex-1 min-w-0 max-[640px]:w-full">
-                                <button
-                                  onClick={() => toggleExpand(history.id)}
-                                  className="w-8 h-8 flex items-center justify-center rounded-full hover:bg-muted/30 transition-colors cursor-pointer"
-                                >
-                                  <ChevronRight 
-                                    size={16} 
-                                    className={`text-muted-foreground transition-transform duration-200 shrink-0 ${isItemExpanded ? 'rotate-90' : ''}`}
-                                  />
-                                </button>
-                                <div className="flex-1 min-w-0">
-                                  <p className="font-medium text-sm line-clamp-2">
-                                    {Array.isArray(history.event) ? (history.event[0]?.event_name || benefit.benefit_name) : history.description?.split('\n')[0] || t('benefitUsed')}
-                                  </p>
-                                  <p className="text-[11px] text-muted-foreground max-[640px]:text-[10px]">{t('voucherCode')}: <span className="font-semibold">{history.redeem_code}</span></p>
-                                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground max-[640px]:text-[10px]">
-                                    <span className="flex items-center gap-1">
-                                      <Clock size={10} /> {formatDateTime(history.used_at)}
-                                    </span>
-                                    <span className="flex items-center gap-1">
-                                      <Users size={10} /> {qtyUsed} {qtyUsed !== 1 ? t('slots') : t('slot')}
-                                    </span>
-                                    {hasParticipants && (
-                                      <span className="flex items-center justify-center gap-1 text-primary">
-                                        <CheckCircle size={12} />
-                                        {participants.length} {t('used')}
-                                      </span>
-                                    )}
-                                    {remainingUnused > 0 && (
-                                      <span className="flex items-center gap-1 text-secondary">
-                                        ⏳ {remainingUnused} {t('unused')}
-                                      </span>
-                                    )}
-                                  </div>
-                                </div>
-                              </div>
-                              <div className="flex items-center gap-2 max-[640px]:w-full max-[640px]:justify-end">
-                                {canReclaim && (
-                                  <Button
-                                    variant="outline"
-                                    size="sm"
-                                    className="text-accent/80 border-accent/30 gap-1 text-xs h-8 cursor-pointer"
-                                    onClick={() => handleOpenReclaimModal(history, remainingUnused)}
-                                  >
-                                    <RefreshCw size={12} />
-                                    <span className="max-[640px]:hidden">{t('moveSlots', { count: remainingUnused })}</span>
-                                    <span className="hidden max-[640px]:inline">{t('move', { count: remainingUnused })}</span>
-                                  </Button>
-                                )}
-
-                              </div>
-                            </div>
-                            {isItemExpanded && (
-                              <div className="border-t border-border p-3 space-y-2 bg-muted/10">
-                                <p className="text-xs font-medium text-foreground">{t('participantsList', { count: participants.length })}</p>
-                                {hasParticipants && participants.map((p: EventByRedeemCodeI, i) => (
-                                  <div key={i} className="text-sm py-1 border-b border-border/50 last:border-0">
-                                    <div className="font-medium max-[640px]:text-xs">{p.fullname}</div>
-                                    <div className="text-xs text-muted-foreground flex flex-wrap gap-x-3 gap-y-1 mt-0.5 max-[640px]:text-[10px]">
-                                      <span>✉️ {p.email}</span>
-                                      {p.phone && <span>📞 {p.phone}</span>}
-                                    </div>
-                                  </div>
-                                ))}
-                                {!hasParticipants && (
-                                  <div className="text-sm text-muted-foreground max-[640px]:text-xs">
-                                    {t('noParticipantsUsed')} {qtyUsed} {qtyUsed !== 1 ? t('slots') : t('slot')} {t('stillAvailable')}
-                                  </div>
-                                )}
-                              </div>
-                            )}
-                          </div>
-                        )
-                      })}
-                    </div>
-                  ) : (
-                    <div className="text-center py-8 text-muted-foreground">
-                      <History size={32} className="mx-auto mb-2 opacity-30" />
-                      <p>{t('noUsageHistory')}</p>
-                      <p className="text-xs mt-1">{t('historyWillAppear')}</p>
-                    </div>
-                  )}
+                  <HistoryList
+                    histories={usageHistoryWithEvents}
+                    loading={loadingHistoryEvents}
+                    expired={expired}
+                    benefitName={benefit.benefit_name}
+                    onReclaim={handleOpenReclaimModal}
+                  />
                 </Card>
               </TabsContent>
             </Tabs>
@@ -574,7 +476,7 @@ export default function BenefitDetail({ data }: BenefitDetailProps) {
                     <div className="p-3 rounded-lg bg-muted/30 border border-border">
                       <p className="text-xs text-muted-foreground">{t('originalEvent')}</p>
                       <p className="text-sm font-medium text-foreground">
-                        {selectedEvent?.event_name || t('unknown')}
+                        {selectedEvent?.event_detail?.event_name || t('unknown')}
                       </p>
                       <p className="text-xs text-muted-foreground mt-1">
                         {t('unusedSlots')}: {reclaimModal.remainingUnused}

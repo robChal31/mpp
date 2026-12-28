@@ -73,7 +73,6 @@ export default function BenefitsPage() {
           setBenefitGroups([])
         } else {
           const groupsMap = new Map<string, BenefitGroupByPK>()
-          console.log('data: ', data)
           data.data.benefits.forEach((pkg: BenefitGroupV2) => {
             const pk = pkg.related_pks[0]
             const pkId = pk.id

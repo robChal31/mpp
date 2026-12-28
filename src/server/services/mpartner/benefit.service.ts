@@ -194,14 +194,23 @@ export async function reclaimBenefit(params: ReclaimBenefitParams): Promise<Recl
     if (!response.ok) {
       const errorText = await response.text()
       console.error('Reclaim benefit error response:', errorText)
-      throw new Error(`HTTP ${response.status}: ${errorText}`)
+
+      let message = errorText
+      try {
+        const parsed = JSON.parse(errorText)
+        message = parsed?.message || errorText
+      } catch {
+        // biarkan pakai errorText mentah
+      }
+
+      throw new Error(message)
     }
 
     const data = await response.json()
 
     if (data.status === 'error') {
       console.error('API returned error:', data.message)
-      return data
+      return { status: 'error', message: data.message } as any
     }
 
     return data

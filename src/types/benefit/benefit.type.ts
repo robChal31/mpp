@@ -55,12 +55,15 @@ export interface BenefitGroupV2 {
   related_pks: PK[]
 }
 
-export interface EventByRedeemCodeI {
-  date_start: string
-  email: string
-  event_name: string
+export interface ParticipantI {
   fullname: string
-  phone: string
+  email: string
+  phone?: string
+}
+
+export interface EventByRedeemCodeI {
+  event_detail: { id_event: string; event_name: string; date_start: string }
+  registered_user_list: ParticipantI[]
 }
 
 export interface QuotaPerYear {
@@ -212,7 +215,6 @@ export interface UsageHistory {
   created_at: string;
   updated_at: string;
   event?: EventByRedeemCodeI | null
-
 }
 
 export interface GetBenefitByIdResponse {
