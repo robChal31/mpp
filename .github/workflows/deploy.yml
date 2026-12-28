@@ -53,9 +53,26 @@ jobs:
           test -f src/generated/prisma/libquery_engine-debian-openssl-3.0.x.so.node
 
       - name: Build Next.js
-        run: npm run build
+        run: |
+          # gagalkan build kalau ada variable yang kosong
+          for name in NEXT_PUBLIC_HADIRYUK_URL NEXT_PUBLIC_MBS_API_URL NEXT_PUBLIC_MBS_API_TOKEN NEXT_PUBLIC_ASTA_URL NEXT_PUBLIC_HY_URL; do
+            if [ -z "${!name}" ]; then
+              echo "::error::$name kosong, cek GitHub Variables/Secrets"
+              exit 1
+            fi
+          done
+          case "$NEXT_PUBLIC_MBS_API_URL" in
+            *localhost*|*127.0.0.1*)
+              echo "::warning::NEXT_PUBLIC_MBS_API_URL masih localhost, tidak akan jalan dari browser user" ;;
+          esac
+          npm run build
         env:
           NEXT_TELEMETRY_DISABLED: '1'
+          NEXT_PUBLIC_HADIRYUK_URL: ${{ vars.NEXT_PUBLIC_HADIRYUK_URL }}
+          NEXT_PUBLIC_MBS_API_URL: ${{ vars.NEXT_PUBLIC_MBS_API_URL }}
+          NEXT_PUBLIC_MBS_API_TOKEN: ${{ secrets.NEXT_PUBLIC_MBS_API_TOKEN }}
+          NEXT_PUBLIC_ASTA_URL: ${{ vars.NEXT_PUBLIC_ASTA_URL }}
+          NEXT_PUBLIC_HY_URL: ${{ vars.NEXT_PUBLIC_HY_URL }}
 
       - name: Prune dev dependencies
         run: npm prune --omit=dev --ignore-scripts
