@@ -27,6 +27,13 @@ export const getHistoryEvent = (history: UsageHistory): HistoryEvent | null =>
 export const getParticipants = (history: UsageHistory): Participant[] =>
   getEvents(history).flatMap((e) => e.registered_user_list ?? [])
 
+export const formatDescription = (text?: string | null) =>
+  (text ?? '')
+    .replace(/&amp;/g, '&')
+    .replace(/&#13;|&#x0?d;|\r/gi, '')
+    .replace(/&#10;|&#x0?a;|<br\s*\/?>/gi, '\n')
+    .trim()
+
 interface HistoryListProps {
   histories: UsageHistory[]
   loading: boolean
@@ -82,8 +89,8 @@ export function HistoryList({ histories, loading, expired, benefitName, onReclai
                   <ChevronRight size={16} className={`text-muted-foreground transition-transform duration-200 shrink-0 ${isExpanded ? 'rotate-90' : ''}`} />
                 </button>
                 <div className="flex-1 min-w-0">
-                  <p className="font-medium text-sm line-clamp-2">
-                    {eventName || history.description?.split('\n')[0] || benefitName || t('benefitUsed')}
+                  <p className="font-medium text-sm line-clamp-3 whitespace-pre-line">
+                    {eventName || formatDescription(history.description) || benefitName || t('benefitUsed')}
                   </p>
                   <p className="text-[11px] text-muted-foreground max-[640px]:text-[10px]">
                     {t('voucherCode')}: <span className="font-semibold">{history.redeem_code}</span>
