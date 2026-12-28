@@ -91,8 +91,48 @@ jobs:
           echo "== Cek disk =="
           df -h /
 
-          echo "== Install prod deps =="
-          npm ci --omit=dev --ignore-scripts
+          # Paksa IPv4 supaya tidak kena ECONNRESET karena IPv6 tidak ada di VPC
+          export NODE_OPTIONS="--dns-result-order=ipv4first"
+
+          LOCK_HASH=$(sha256sum package-lock.json | awk '{print $1}')
+          LAST_HASH=""
+          if [ -f .deploy-lock.sha256 ]; then
+            LAST_HASH=$(cat .deploy-lock.sha256)
+          fi
+
+          if [ "$LOCK_HASH" = "$LAST_HASH" ] && [ -d node_modules ]; then
+            echo "== package-lock.json tidak berubah, skip npm ci =="
+          else
+            echo "== package-lock.json berubah / node_modules belum ada, install prod deps =="
+            rm -rf node_modules.bak
+            if [ -d node_modules ]; then
+              mv node_modules node_modules.bak
+            fi
+
+            attempt=1
+            until npm ci --omit=dev --ignore-scripts \
+              --no-audit --no-fund \
+              --fetch-retries=5 \
+              --fetch-retry-mintimeout=20000 \
+              --fetch-retry-maxtimeout=120000 \
+              --fetch-timeout=300000 \
+              --maxsockets=5; do
+              if [ "$attempt" -ge 3 ]; then
+                echo "== npm ci gagal setelah $attempt percobaan =="
+                if [ -d node_modules.bak ] && [ ! -d node_modules ]; then
+                  mv node_modules.bak node_modules
+                  echo "== node_modules lama dikembalikan =="
+                fi
+                exit 1
+              fi
+              echo "== npm ci gagal (percobaan $attempt), retry 15 detik =="
+              attempt=$((attempt + 1))
+              sleep 15
+            done
+
+            rm -rf node_modules.bak
+            echo "$LOCK_HASH" > .deploy-lock.sha256
+          fi
 
           echo "== Restart service =="
           sudo -n systemctl restart mpp.service
