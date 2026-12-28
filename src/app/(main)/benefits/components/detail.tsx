@@ -26,7 +26,6 @@ import {
   Package,
   RefreshCw,
   Ticket,
-  Users,
   X
 } from 'lucide-react'
 import { useTranslations } from 'next-intl'
