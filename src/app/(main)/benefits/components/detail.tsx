@@ -11,12 +11,11 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { formatDate, formatDateTime } from '@/lib/utils/date'
 import { cleanDescription } from '@/lib/utils/text'
 import { getEventDetailByRedeemCode } from '@/server/services/hy/event.service'
-import { BenefitDetailI, EventByRedeemCodeI, PK, UsageHistory } from '@/types/benefit/benefit.type'
+import { BenefitDetailI, PK, UsageHistory } from '@/types/benefit/benefit.type'
 import { EventI } from '@/types/event/event.types'
 import {
   ArrowLeft,
   Calendar,
-  CheckCircle,
   ChevronRight,
   Clock,
   Eye,
