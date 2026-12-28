@@ -34,9 +34,7 @@ jobs:
 
       - name: Verify Prisma engine
         run: |
-          echo "== isi src/generated/prisma =="
           ls -la src/generated/prisma
-          echo "== cek engine =="
           test -f src/generated/prisma/libquery_engine-debian-openssl-3.0.x.so.node
 
       - name: Build Next.js
@@ -77,18 +75,37 @@ jobs:
           remote_port: ${{ secrets.SSH_PORT || 22 }}
           remote_key: ${{ secrets.SSH_PRIVATE_KEY }}
 
+      - name: Setup SSH key
+        run: |
+          install -m 700 -d ~/.ssh
+          echo "${{ secrets.SSH_PRIVATE_KEY }}" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          ssh-keyscan -p ${{ secrets.SSH_PORT || 22 }} -H ${{ secrets.SSH_HOST }} >> ~/.ssh/known_hosts
+
       - name: Install prod deps & restart service
-        uses: appleboy/ssh-action@v1.0.3
-        with:
-          host: ${{ secrets.SSH_HOST }}
-          username: ${{ secrets.SSH_USER }}
-          port: ${{ secrets.SSH_PORT || 22 }}
-          key: ${{ secrets.SSH_PRIVATE_KEY }}
-          script_stop: true
-          script: |
-            cd ~/mpp
-            npm ci --omit=dev --ignore-scripts
-            test -f src/generated/prisma/libquery_engine-debian-openssl-3.0.x.so.node
-            sudo systemctl restart mpp.service
-            sleep 3
-            sudo systemctl is-active --quiet mpp.service
+        run: |
+          ssh -i ~/.ssh/deploy_key -p ${{ secrets.SSH_PORT || 22 }} ${{ secrets.SSH_USER }}@${{ secrets.SSH_HOST }} 'bash -s' <<'EOF'
+          set -euo pipefail
+          cd /home/ubuntu/mpp
+
+          echo "== Cek disk =="
+          df -h /
+
+          echo "== Install prod deps =="
+          npm ci --omit=dev --ignore-scripts
+
+          echo "== Restart service =="
+          sudo -n systemctl restart mpp.service
+          sleep 4
+
+          echo "== Status service =="
+          systemctl status mpp.service --no-pager -l | head -n 25 || true
+
+          if ! systemctl is-active --quiet mpp.service; then
+            echo "== SERVICE GAGAL START, LOG TERAKHIR =="
+            journalctl -u mpp.service -n 50 --no-pager
+            exit 1
+          fi
+
+          echo "== DEPLOY OK =="
+          EOF
