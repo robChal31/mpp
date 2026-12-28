@@ -30,9 +30,14 @@ jobs:
       - name: Generate Prisma Client
         run: npx prisma generate
         env:
-          # Dummy saja, tidak dipakai untuk konek DB.
-          # Hanya supaya Prisma CLI tidak error kalau schema membaca env DATABASE_URL.
           DATABASE_URL: "postgresql://user:pass@localhost:5432/dummy"
+
+      - name: Verify Prisma engine
+        run: |
+          echo "== isi src/generated/prisma =="
+          ls -la src/generated/prisma
+          echo "== cek engine =="
+          test -f src/generated/prisma/libquery_engine-debian-openssl-3.0.x.so.node
 
       - name: Build Next.js
         run: npm run build
@@ -50,10 +55,10 @@ jobs:
           remote_port: ${{ secrets.SSH_PORT || 22 }}
           remote_key: ${{ secrets.SSH_PRIVATE_KEY }}
 
-      - name: Deploy generated Prisma client
+      - name: Deploy generated Prisma client + engine
         uses: burnett01/rsync-deployments@7.0.1
         with:
-          switches: -avzr
+          switches: -avzr --delete
           path: src/generated/
           remote_path: /home/ubuntu/mpp/src/generated/
           remote_host: ${{ secrets.SSH_HOST }}
@@ -83,6 +88,7 @@ jobs:
           script: |
             cd ~/mpp
             npm ci --omit=dev --ignore-scripts
+            test -f src/generated/prisma/libquery_engine-debian-openssl-3.0.x.so.node
             sudo systemctl restart mpp.service
             sleep 3
             sudo systemctl is-active --quiet mpp.service
